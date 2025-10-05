@@ -1,4 +1,4 @@
-package subj_area;
+package model;
 
 public enum BookCreatureType {
     ELF,

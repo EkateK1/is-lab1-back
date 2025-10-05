@@ -1,4 +1,4 @@
-package subj_area;
+package model;
 
 public class Ring {
     private String name; //Поле не может быть null, Строка не может быть пустой

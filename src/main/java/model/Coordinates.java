@@ -1,4 +1,4 @@
-package subj_area;
+package model;
 
 public class Coordinates {
     private Long x; //Поле не может быть null
