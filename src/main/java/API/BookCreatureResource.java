@@ -1,21 +1,29 @@
 package API;
 
-import model.BookCreature;
-import model.MagicCity;
-import model.Ring;
+import model.*;
 import services.BookCreatureService;
 
+import javax.ejb.EJBException;
 import javax.inject.Inject;
 import javax.json.Json;
 import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
+import javax.transaction.Transactional;
 import javax.validation.Valid;
 import javax.validation.constraints.NotNull;
 import javax.ws.rs.*;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+
+import org.jboss.resteasy.plugins.providers.multipart.InputPart;
+import org.jboss.resteasy.plugins.providers.multipart.MultipartFormDataInput;
+import services.ImportService;
+import services.ValidationService;
 
 @Path("/book")
 @Consumes(MediaType.APPLICATION_JSON)
@@ -24,6 +32,102 @@ public class BookCreatureResource {
 
     @Inject
     BookCreatureService bookCreatureService;
+    @Inject
+    ImportService importService;
+    @Inject
+    ValidationService validationService;
+
+    @POST
+    @Path("/import")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    public Response import_data(MultipartFormDataInput input) {
+        try {
+            Map<String, List<InputPart>> form = input.getFormDataMap();
+            List<InputPart> files = form.get("file");
+
+            if (files == null || files.isEmpty()) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity("No file part named 'file'")
+                        .build();
+            }
+
+            InputPart filePart = files.get(0);
+            InputStream is = filePart.getBody(InputStream.class, BookCreature.class);
+
+            String json = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+
+            List<BookCreature> list = importService.importData(json);
+
+            if (list != null) {
+
+                ImportHistory importHistory = new ImportHistory();
+                importHistory.setStatus(ImportStatus.SUCCESS);
+                importHistory.setAddedBooksAmount(list.size());
+                importHistory = importService.saveImportHistory(importHistory);
+
+                return Response.status(Response.Status.OK)
+                        .entity(buildResponseMessageWithImportHistory("Imported", importHistory))
+                        .build();
+
+            } else {
+
+                ImportHistory importHistory = new ImportHistory();
+                importHistory.setStatus(ImportStatus.FAILED);
+                importHistory.setAddedBooksAmount(null);
+                importHistory = importService.saveImportHistory(importHistory);
+
+                return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                        .entity(buildResponseMessageWithImportHistory("Import failed", importHistory))
+                        .build();
+            }
+        } catch (EJBException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IllegalArgumentException) {
+                ImportHistory importHistory = createFailedImportHistory();
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(buildResponseMessageWithImportHistory(cause.getMessage(), importHistory))
+                        .build();
+            }
+            // любая другая причина -> 500
+            ImportHistory importHistory = createFailedImportHistory();
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity(buildResponseMessageWithImportHistory("Import failed", importHistory))
+                    .build();
+        } catch (Exception e) {
+            ImportHistory importHistory = new ImportHistory();
+            importHistory.setStatus(ImportStatus.FAILED);
+            importHistory.setAddedBooksAmount(null);
+            importHistory = importService.saveImportHistory(importHistory);
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity(buildResponseMessageWithImportHistory("Import failed", importHistory))
+                    .build();
+        }
+    }
+
+    private ImportHistory createFailedImportHistory() {
+        ImportHistory importHistory = new ImportHistory();
+        importHistory.setStatus(ImportStatus.FAILED);
+        importHistory.setAddedBooksAmount(null);
+        importHistory = importService.saveImportHistory(importHistory);
+        return importHistory;
+    }
+
+    @GET
+    @Path("/import_history")
+    public Response importHistory() {
+        List<ImportHistory> list = importService.getAllImportHistory();
+        if (list != null) {
+            return Response.status(Response.Status.OK)
+                    .entity(buildResponseWithImportArr(list, "import_history"))
+                    .build();
+
+        } else {
+
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity(buildResponseMessage("Import history arr wasn't got", null))
+                    .build();
+        }
+    }
 
     @GET
     @Path("/data")
@@ -46,8 +150,14 @@ public class BookCreatureResource {
     @POST
     @Path("/create")
     public Response create(@NotNull(message = "Body is null") @Valid BookCreature bookCreature) {
-        var res = bookCreatureService.creation(bookCreature);
-        if (res){
+        String valid = validationService.validateAll(bookCreature);
+        if (!valid.isEmpty()) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(buildResponseMessage(valid, bookCreature))
+                    .build();
+        }
+        bookCreature = bookCreatureService.creation(bookCreature);
+        if (bookCreature != null) {
             return Response.status(Response.Status.OK)
                     .entity(buildResponseMessage("Successful creation", bookCreature))
                     .build();
@@ -61,6 +171,14 @@ public class BookCreatureResource {
     @POST
     @Path("/modify")
     public Response modify(@NotNull(message = "Body is null") @Valid BookCreature bookCreature) {
+
+        String valid = validationService.validateAll(bookCreature);
+        if (!valid.isEmpty()) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(buildResponseMessage(valid, bookCreature))
+                    .build();
+        }
+
         var res = bookCreatureService.modify(bookCreature);
 
         if (res){
@@ -78,12 +196,18 @@ public class BookCreatureResource {
     @DELETE
     @Path("/delete_book")
     public Response delete_book(@NotNull(message = "Body is null") @Valid BookCreature bookCreature) {
-        var res = bookCreatureService.deleteBook(bookCreature);
-        if (res){
-            return Response.status(Response.Status.OK)
-                    .entity(buildResponseMessage("Successful deleting", null))
-                    .build();
-        } else {
+        try{
+            var res = bookCreatureService.deleteBook(bookCreature);
+            if (res){
+                return Response.status(Response.Status.OK)
+                        .entity(buildResponseMessage("Successful deleting", null))
+                        .build();
+            } else {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(buildResponseMessage("Book wasn't deleted", null))
+                        .build();
+            }
+        } catch (Exception ex){
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(buildResponseMessage("Book wasn't deleted", null))
                     .build();
@@ -194,13 +318,24 @@ public class BookCreatureResource {
         return Json.createObjectBuilder().add(message, arrayBuilder).build();
     }
 
+    private JsonObject buildResponseWithImportArr(List<ImportHistory> list, String message){
+        JsonArrayBuilder arrayBuilder = Json.createArrayBuilder();
+
+        for (ImportHistory importHistory : list) {
+            JsonObject pointJson = buildResponseMessageWithImportHistory("imports", importHistory);
+            arrayBuilder.add(pointJson);
+        }
+
+        return Json.createObjectBuilder().add(message, arrayBuilder).build();
+    }
+
     private JsonObject buildResponseMessage(String message, BookCreature bookCreature) {
         JsonObjectBuilder builder = Json.createObjectBuilder()
                 .add("message", message);
 
         if (bookCreature != null) {
             JsonObjectBuilder creatureBuilder = Json.createObjectBuilder()
-                    .add("id", bookCreature.getId())
+                    .add("id", bookCreature.getId() == null ? -1 : bookCreature.getId())
                     .add("name", bookCreature.getName())
                     .add("age", bookCreature.getAge())
                     .add("attackLevel", bookCreature.getAttackLevel())
@@ -223,11 +358,11 @@ public class BookCreatureResource {
 
             if (bookCreature.getCreatureLocation() != null) {
                 creatureBuilder.add("creatureLocation", Json.createObjectBuilder()
-                        .add("id", bookCreature.getCreatureLocation().getId())
+                        .add("id", bookCreature.getCreatureLocation().getId() == null ? -1 : bookCreature.getCreatureLocation().getId())
                         .add("name", bookCreature.getCreatureLocation().getName())
                         .add("area", bookCreature.getCreatureLocation().getArea())
                         .add("population", bookCreature.getCreatureLocation().getPopulation())
-                        .add("establishmentDate", bookCreature.getCreatureLocation().getEstablishmentDate().toString())
+                        .add("establishmentDate", bookCreature.getCreatureLocation().getEstablishmentDate() == null ? "time" : bookCreature.getCreatureLocation().getEstablishmentDate().toString())
                         .add("governor", bookCreature.getCreatureLocation().getGovernor().toString())
                         .add("capital", bookCreature.getCreatureLocation().getCapital().toString())
                         .add("populationDensity", bookCreature.getCreatureLocation().getPopulationDensity())
@@ -238,7 +373,7 @@ public class BookCreatureResource {
 
             if (bookCreature.getRing() != null) {
                 creatureBuilder.add("ring", Json.createObjectBuilder()
-                        .add("id", bookCreature.getRing().getId())
+                        .add("id", bookCreature.getRing().getId() == null ? -1 : bookCreature.getRing().getId())
                         .add("name", bookCreature.getRing().getName())
                         .add("weight", bookCreature.getRing().getWeight())
                 );
@@ -249,6 +384,22 @@ public class BookCreatureResource {
             builder.add("bookCreature", creatureBuilder);
         }
 
+        return builder.build();
+    }
+
+    private JsonObject buildResponseMessageWithImportHistory(String message, ImportHistory importHistory){
+        JsonObjectBuilder builder = Json.createObjectBuilder()
+                .add("message", message);
+
+        if (importHistory != null) {
+            JsonObjectBuilder importBuilder = Json.createObjectBuilder()
+                    .add("id", importHistory.getId() == null ? -1 : importHistory.getId())
+                    .add("status", importHistory.getStatus().toString())
+                    .add("addedBooksAmount",
+                            importHistory.getAddedBooksAmount() == null ? 0 : importHistory.getAddedBooksAmount());
+
+            builder.add("import", importBuilder);
+        }
         return builder.build();
     }
 }

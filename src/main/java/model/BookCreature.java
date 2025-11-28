@@ -17,7 +17,7 @@ import java.time.LocalDate;
 public class BookCreature {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private long id; //Значение поля должно быть больше 0, Значение этого поля должно быть уникальным, Значение этого поля должно генерироваться автоматически
+    private Long id; //Значение поля должно быть больше 0, Значение этого поля должно быть уникальным, Значение этого поля должно генерироваться автоматически
 
     @NotBlank(message = "book name is empty")
     private String name; //Поле не может быть null, Строка не может быть пустой

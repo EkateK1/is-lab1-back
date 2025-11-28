@@ -15,7 +15,7 @@ import javax.validation.constraints.Positive;
 public class Ring implements Comparable<Ring> {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private long id;
+    private Long id;
 
     @NotBlank
     private String name; //Поле не может быть null, Строка не может быть пустой

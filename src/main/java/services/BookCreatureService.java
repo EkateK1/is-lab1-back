@@ -20,23 +20,44 @@ public class BookCreatureService {
     @Inject
     BookCreatureDB bookCreatureDB;
 
-    public boolean creation(BookCreature bookCreature) {
+    public BookCreature creation(BookCreature bookCreature) {
         if (bookCreature.getCreatureLocation() != null) {
-            if (findCityByBook(bookCreature) == null) {
-                MagicCity city = bookCreature.getCreatureLocation();
-                bookCreatureDB.addNewCity(city);
-                bookCreature.setCreatureLocation(city);
+            MagicCity city;
+            if (bookCreature.getCreatureLocation().getId() == null || findCityByBook(bookCreature) == null) {
+                city = bookCreature.getCreatureLocation();
+                if (city.getId() == null){
+                    bookCreatureDB.addNewCity(city);
+                } else {
+                    if (findCityById(city.getId()) == null) {
+                        bookCreatureDB.addNewCity(city);
+                    }
+                }
+            } else {
+                city = findCityById(bookCreature.getCreatureLocation().getId());
             }
+            bookCreature.setCreatureLocation(city);
         }
         if (bookCreature.getRing() != null) {
-            if (findRingByBook(bookCreature)== null) {
-                Ring ring = bookCreature.getRing();
-                bookCreatureDB.addNewRing(ring);
-                bookCreature.setRing(ring);
+            Ring ring;
+            if (bookCreature.getRing().getId() == null || findRingByBook(bookCreature) == null) {
+                ring = bookCreature.getRing();
+                if (ring.getId() == null){
+                    bookCreatureDB.addNewRing(ring);
+                } else {
+                    if (findRingById(ring.getId()) == null) {
+                        bookCreatureDB.addNewRing(ring);
+                    }
+                }
+            } else {
+                ring = findRingById(bookCreature.getRing().getId());
             }
+            bookCreature.setRing(ring);
         }
         var res = bookCreatureDB.addNewBook(bookCreature);
-        return res;
+        if (res) {
+            return bookCreature;
+        }
+        return null;
     }
 
     public List<BookCreature> getAllBooks() {
@@ -60,8 +81,8 @@ public class BookCreatureService {
             }
             Ring ringOld = bookCreatureOld.getRing();
             Ring ringNew = bookCreatureNew.getRing();
-            if (!Objects.equals(ringOld, ringNew)) {
-                if (Objects.nonNull(ringOld) && Objects.nonNull(ringNew) && ringOld.getId() == ringNew.getId()) {
+            if (Objects.nonNull(ringOld) && Objects.nonNull(ringNew) && !Objects.equals(ringOld, ringNew)) {
+                if (ringOld.getId() == ringNew.getId()) {
                     bookCreatureDB.modifyRing(ringNew);
                 } else {
                     if (ringNew != null && findRingByBook(bookCreatureNew) == null) {bookCreatureNew.setRing(null); ringNew = null;}
@@ -76,10 +97,21 @@ public class BookCreatureService {
         return false;
     }
 
-    public boolean deleteBook(BookCreature bookCreature) {
-        if (bookCreature.getRing() != null && findRingByBook(bookCreature) == null) {bookCreature.setRing(null);}
-        if (bookCreature.getCreatureLocation() != null && findCityByBook(bookCreature) == null) {bookCreature.setCreatureLocation(null);}
-        var res = bookCreatureDB.deleteBook(bookCreature);
+    public boolean deleteBook(BookCreature bookCreature) throws Exception{
+        if (bookCreature.getRing() != null &&
+                bookCreature.getRing().getId() != null &&
+                findRingByBook(bookCreature) == null) {
+            bookCreature.setRing(null);
+        }
+        if (bookCreature.getCreatureLocation() != null &&
+                bookCreature.getCreatureLocation().getId() == null
+                && findCityByBook(bookCreature) == null) {
+            bookCreature.setCreatureLocation(null);
+        }
+        var res = false;
+        if (findById(bookCreature.getId()) != null) {
+             res = bookCreatureDB.deleteBook(bookCreature);
+        }
         return res;
     }
 
@@ -182,10 +214,20 @@ public class BookCreatureService {
     }
     
     private MagicCity findCityByBook(BookCreature bookCreature) {
+        if (bookCreature.getCreatureLocation().getId() == null){return null;}
         return bookCreatureDB.getCityById(bookCreature.getCreatureLocation().getId());
     }
     
     private Ring findRingByBook(BookCreature bookCreature) {
+        if (bookCreature.getRing().getId() == null){return null;}
         return bookCreatureDB.getRingById(bookCreature.getRing().getId());
+    }
+
+    private MagicCity findCityById(long id) {
+        return bookCreatureDB.getCityById(id);
+    }
+
+    private Ring findRingById(long id) {
+        return bookCreatureDB.getRingById(id);
     }
 }

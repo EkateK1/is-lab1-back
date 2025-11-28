@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 public class MagicCity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private long id;
+    private Long id;
 
     @NotBlank
     private String name; //Поле не может быть null, Строка не может быть пустой
