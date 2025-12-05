@@ -31,6 +31,7 @@ public class ValidationService {
         }
         res += validateCreationType(bookCreature);
         return res;
+        //return "";
     }
 
     // Имя существа должно быть уникальным в пределах одного MagicCity

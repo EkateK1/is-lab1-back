@@ -9,13 +9,13 @@ import javax.json.Json;
 import javax.json.JsonArrayBuilder;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
-import javax.transaction.Transactional;
 import javax.validation.Valid;
 import javax.validation.constraints.NotNull;
 import javax.ws.rs.*;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 import java.io.InputStream;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +23,7 @@ import java.util.Map;
 import org.jboss.resteasy.plugins.providers.multipart.InputPart;
 import org.jboss.resteasy.plugins.providers.multipart.MultipartFormDataInput;
 import services.ImportService;
+import services.MinIOService;
 import services.ValidationService;
 
 @Path("/book")
@@ -36,6 +37,8 @@ public class BookCreatureResource {
     ImportService importService;
     @Inject
     ValidationService validationService;
+    @Inject
+    MinIOService minIOService;
 
     @POST
     @Path("/import")
@@ -52,34 +55,20 @@ public class BookCreatureResource {
             }
 
             InputPart filePart = files.get(0);
+            String contentDisposition = filePart.getHeaders().getFirst("Content-Disposition");
+            String originalName = extractFileName(contentDisposition);
+
             InputStream is = filePart.getBody(InputStream.class, BookCreature.class);
+            byte[] fileBytes = is.readAllBytes();
 
-            String json = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            String json = new String(fileBytes, StandardCharsets.UTF_8);
 
-            List<BookCreature> list = importService.importData(json);
+            ImportHistory importHistory = importService.importData(json, fileBytes, originalName);
 
-            if (list != null) {
+            return Response.status(Response.Status.OK)
+                    .entity(buildResponseMessageWithImportHistory("Imported", importHistory))
+                    .build();
 
-                ImportHistory importHistory = new ImportHistory();
-                importHistory.setStatus(ImportStatus.SUCCESS);
-                importHistory.setAddedBooksAmount(list.size());
-                importHistory = importService.saveImportHistory(importHistory);
-
-                return Response.status(Response.Status.OK)
-                        .entity(buildResponseMessageWithImportHistory("Imported", importHistory))
-                        .build();
-
-            } else {
-
-                ImportHistory importHistory = new ImportHistory();
-                importHistory.setStatus(ImportStatus.FAILED);
-                importHistory.setAddedBooksAmount(null);
-                importHistory = importService.saveImportHistory(importHistory);
-
-                return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                        .entity(buildResponseMessageWithImportHistory("Import failed", importHistory))
-                        .build();
-            }
         } catch (EJBException e) {
             Throwable cause = e.getCause();
             if (cause instanceof IllegalArgumentException) {
@@ -88,16 +77,12 @@ public class BookCreatureResource {
                         .entity(buildResponseMessageWithImportHistory(cause.getMessage(), importHistory))
                         .build();
             }
-            // любая другая причина -> 500
             ImportHistory importHistory = createFailedImportHistory();
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(buildResponseMessageWithImportHistory("Import failed", importHistory))
                     .build();
         } catch (Exception e) {
-            ImportHistory importHistory = new ImportHistory();
-            importHistory.setStatus(ImportStatus.FAILED);
-            importHistory.setAddedBooksAmount(null);
-            importHistory = importService.saveImportHistory(importHistory);
+            ImportHistory importHistory = createFailedImportHistory();
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                     .entity(buildResponseMessageWithImportHistory("Import failed", importHistory))
                     .build();
@@ -108,6 +93,7 @@ public class BookCreatureResource {
         ImportHistory importHistory = new ImportHistory();
         importHistory.setStatus(ImportStatus.FAILED);
         importHistory.setAddedBooksAmount(null);
+        importHistory.setFileKey(null);
         importHistory = importService.saveImportHistory(importHistory);
         return importHistory;
     }
@@ -127,6 +113,26 @@ public class BookCreatureResource {
                     .entity(buildResponseMessage("Import history arr wasn't got", null))
                     .build();
         }
+    }
+
+    @GET
+    @Path("/import/{id}/download_url")
+    public Response getDownloadUrl(@PathParam("id") Long id) {
+        ImportHistory ih = importService.getImportHistoryById(id);
+
+        if (ih == null || ih.getFileKey() == null) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("Import or file not found")
+                    .build();
+        }
+
+        URL url = minIOService.generateDownloadUrl(ih.getFileKey());
+
+        JsonObject json = Json.createObjectBuilder()
+                .add("url", url.toString())
+                .build();
+
+        return Response.ok(json).build();
     }
 
     @GET
@@ -307,6 +313,17 @@ public class BookCreatureResource {
         }
     }
 
+    private String extractFileName(String contentDisposition) {
+        if (contentDisposition == null) return "upload.json";
+        for (String part : contentDisposition.split(";")) {
+            part = part.trim();
+            if (part.startsWith("filename")) {
+                return part.substring(part.indexOf('=') + 1).trim().replace("\"", "");
+            }
+        }
+        return "upload.json";
+    }
+
     private JsonObject buildResponseWithArr(List<BookCreature> list, String message){
         JsonArrayBuilder arrayBuilder = Json.createArrayBuilder();
 
@@ -396,7 +413,9 @@ public class BookCreatureResource {
                     .add("id", importHistory.getId() == null ? -1 : importHistory.getId())
                     .add("status", importHistory.getStatus().toString())
                     .add("addedBooksAmount",
-                            importHistory.getAddedBooksAmount() == null ? 0 : importHistory.getAddedBooksAmount());
+                            importHistory.getAddedBooksAmount() == null ? 0 : importHistory.getAddedBooksAmount())
+                    .add("fileKey",
+                            importHistory.getFileKey() == null ? "" : importHistory.getFileKey());
 
             builder.add("import", importBuilder);
         }

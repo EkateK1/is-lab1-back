@@ -1,11 +1,10 @@
 package db;
 
+import interceptors.LogCache;
 import model.BookCreature;
 import model.MagicCity;
 import model.Ring;
 import org.hibernate.Session;
-import org.hibernate.SessionFactory;
-import org.hibernate.cfg.Configuration;
 
 import javax.ejb.EJB;
 import javax.enterprise.context.RequestScoped;
@@ -17,6 +16,7 @@ public class BookCreatureDB {
     @EJB
     private HibernateUtil hibernateUtil;
 
+    @LogCache
     public boolean addNewBook(BookCreature e) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -29,6 +29,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public void addNewCity(MagicCity city) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -39,6 +40,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public void addNewRing(Ring ring) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -49,6 +51,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public List<BookCreature> getAllBooks() {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -61,6 +64,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public List<MagicCity> getAllCities() {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -73,6 +77,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public BookCreature getBookById(long id) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -85,6 +90,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public MagicCity getCityById(long id) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -97,6 +103,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public Ring getRingById(long id) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -109,6 +116,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public void modifyCity(MagicCity city) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -119,6 +127,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public void modifyRing(Ring ring) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -129,6 +138,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public void modifyBook(BookCreature book) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -139,6 +149,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public boolean deleteBook(BookCreature book) throws Exception{
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
@@ -151,6 +162,7 @@ public class BookCreatureDB {
         }
     }
 
+    @LogCache
     public boolean deleteCity(MagicCity city) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();

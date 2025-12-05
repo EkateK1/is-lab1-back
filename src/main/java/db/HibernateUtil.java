@@ -1,8 +1,7 @@
 package db;
 
-import model.BookCreature;
-import model.MagicCity;
-import model.Ring;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.hibernate.service.ServiceRegistry;
@@ -12,6 +11,9 @@ import javax.annotation.PostConstruct;
 import javax.annotation.PreDestroy;
 import javax.ejb.Singleton;
 import javax.ejb.Startup;
+import javax.sql.DataSource;
+import java.io.InputStream;
+import java.util.Properties;
 
 @Singleton
 @Startup
@@ -21,12 +23,40 @@ public class HibernateUtil {
 
     @PostConstruct
     public void init() {
-        Configuration cfg = new Configuration().configure("hibernate.cfg.xml");
-        cfg.addAnnotatedClass(model.BookCreature.class);
-        cfg.addAnnotatedClass(model.MagicCity.class);
-        cfg.addAnnotatedClass(model.Ring.class);
-        cfg.addAnnotatedClass(model.ImportHistory.class);
-        sessionFactory = cfg.buildSessionFactory();
+
+        Properties props = new Properties();
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("config.properties")) {
+            props.load(is);
+        } catch (Exception e) {
+            System.out.println("Error loading config.properties" + e.getMessage());
+        }
+
+        HikariConfig cfg = new HikariConfig();
+        cfg.setJdbcUrl(props.getProperty("db.url"));
+        cfg.setUsername(props.getProperty("db.user"));
+        cfg.setPassword(props.getProperty("db.password"));
+        cfg.setMaximumPoolSize(10);
+        cfg.setMinimumIdle(2);
+        cfg.setPoolName("MyHikariPool");
+        cfg.setConnectionTimeout(2000);
+
+        DataSource ds = new HikariDataSource(cfg);
+
+        Configuration configuration = new Configuration();
+        configuration.configure("hibernate.cfg.xml");
+
+        configuration.getProperties().put("hibernate.connection.datasource", ds);
+
+        configuration.addAnnotatedClass(model.BookCreature.class);
+        configuration.addAnnotatedClass(model.MagicCity.class);
+        configuration.addAnnotatedClass(model.Ring.class);
+        configuration.addAnnotatedClass(model.ImportHistory.class);
+
+        ServiceRegistry serviceRegistry = new StandardServiceRegistryBuilder()
+                .applySettings(configuration.getProperties())
+                .build();
+
+        sessionFactory = configuration.buildSessionFactory(serviceRegistry);
     }
 
 

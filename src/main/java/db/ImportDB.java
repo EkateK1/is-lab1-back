@@ -64,4 +64,16 @@ public class ImportDB {
             return null;
         }
     }
+
+    public ImportHistory getImportHistoryById(Long id) {
+        try(Session session = hibernateUtil.getSessionFactory().openSession()){
+            session.beginTransaction();
+            ImportHistory importHistory = session.get(ImportHistory.class, id);
+            session.getTransaction().commit();
+            return importHistory;
+        } catch (Exception ex) {
+            System.out.println("Ошибка при создании сессии:" + ex);
+            return null;
+        }
+    }
 }

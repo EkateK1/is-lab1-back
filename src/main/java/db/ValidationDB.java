@@ -17,10 +17,6 @@ public class ValidationDB {
     @EJB
     private HibernateUtil hibernateUtil;
 
-//    private Session session() {
-//        return hibernateUtil.getSessionFactory().getCurrentSession();
-//    }
-
     public BookCreature validateName(BookCreature bookCreature) {
         try(Session session = hibernateUtil.getSessionFactory().openSession()){
             session.beginTransaction();
